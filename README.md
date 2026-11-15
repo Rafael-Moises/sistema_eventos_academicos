@@ -279,3 +279,55 @@ A documentação permite consultar os endpoints, visualizar os esquemas de dados
 ---
 
 Projeto acadêmico desenvolvido como parte das atividades da graduação em Análise e Desenvolvimento de Sistemas.
+
+## Execução com Docker
+
+O projeto possui configuração para execução utilizando Docker e Docker Compose, com a API FastAPI e o banco de dados PostgreSQL em containers separados.
+
+### Pré-requisitos
+
+- Docker instalado.
+- Docker Compose disponível.
+
+### Configuração
+
+1. Crie o arquivo `.env` a partir do `.env.example`.
+2. Configure a senha do PostgreSQL (`POSTGRES_PASSWORD`).
+3. Configure uma chave segura para `JWT_SECRET_KEY`.
+4. Confira as demais variáveis de ambiente.
+
+### Inicialização
+
+Na raiz do projeto, execute:
+
+```bash
+sudo docker compose up -d --build
+```
+
+O Docker Compose inicia o PostgreSQL e a API, aguardando o banco ficar saudável antes de iniciar a aplicação.
+
+### Acessar a API
+
+Swagger:
+
+http://127.0.0.1:8000/docs
+
+### Verificar os containers
+
+```bash
+sudo docker compose ps
+```
+
+### Consultar os logs
+
+```bash
+sudo docker compose logs -f app
+```
+
+### Parar os containers
+
+```bash
+sudo docker compose down
+```
+
+Os dados do PostgreSQL são armazenados em volume persistente do Docker e permanecem disponíveis após parar os containers. Não utilize `docker compose down -v` se desejar preservar esses dados.

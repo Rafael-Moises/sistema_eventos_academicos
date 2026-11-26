@@ -61,6 +61,10 @@ def verificar_dono_evento(
         )
 
 
+def usuario_e_administrador(usuario: UsuarioDB) -> bool:
+    return (usuario.tipo or "").strip().casefold() == "administrador"
+
+
 @router.get("/eventos")
 def listar_eventos(db: Session = Depends(get_db)):
     return db.query(EventoDB).all()
@@ -70,7 +74,9 @@ def listar_eventos(db: Session = Depends(get_db)):
 def criar_evento(
     evento: Evento,
     db: Session = Depends(get_db),
-    usuario_atual: UsuarioDB = Depends(exigir_perfis("Organizador"))
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
+    )
 ):
     categoria = db.query(CategoriaDB).filter(
         CategoriaDB.id == evento.categoria_id
@@ -92,7 +98,11 @@ def criar_evento(
             detail="Organizador não encontrado."
         )
 
-    if normalizar_email(organizador.email) != normalizar_email(usuario_atual.email):
+    if (
+        not usuario_e_administrador(usuario_atual)
+        and normalizar_email(organizador.email)
+        != normalizar_email(usuario_atual.email)
+    ):
         raise HTTPException(
             status_code=403,
             detail="Você só pode criar eventos vinculados à sua conta."
@@ -153,7 +163,9 @@ def atualizar_evento(
     evento_id: int,
     evento: Evento,
     db: Session = Depends(get_db),
-    usuario_atual: UsuarioDB = Depends(exigir_perfis("Organizador"))
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
+    )
 ):
     evento_db = db.query(EventoDB).filter(
         EventoDB.id == evento_id
@@ -165,7 +177,8 @@ def atualizar_evento(
             detail="Evento não encontrado."
         )
 
-    verificar_dono_evento(evento_db, usuario_atual, db)
+    if not usuario_e_administrador(usuario_atual):
+        verificar_dono_evento(evento_db, usuario_atual, db)
 
     categoria = db.query(CategoriaDB).filter(
         CategoriaDB.id == evento.categoria_id
@@ -187,7 +200,11 @@ def atualizar_evento(
             detail="Organizador não encontrado."
         )
 
-    if normalizar_email(organizador.email) != normalizar_email(usuario_atual.email):
+    if (
+        not usuario_e_administrador(usuario_atual)
+        and normalizar_email(organizador.email)
+        != normalizar_email(usuario_atual.email)
+    ):
         raise HTTPException(
             status_code=403,
             detail="Você não pode transferir o evento para outro organizador."
@@ -207,7 +224,10 @@ def atualizar_evento(
     if evento.vagas < inscricoes_ativas:
         raise HTTPException(
             status_code=400,
-            detail="O número de vagas não pode ser menor que a quantidade de inscrições ativas."
+            detail=(
+                "O número de vagas não pode ser menor que "
+                "a quantidade de inscrições ativas."
+            )
         )
 
     validar_data_evento(
@@ -237,7 +257,9 @@ def atualizar_evento(
 def excluir_evento(
     evento_id: int,
     db: Session = Depends(get_db),
-    usuario_atual: UsuarioDB = Depends(exigir_perfis("Organizador"))
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
+    )
 ):
     evento_db = db.query(EventoDB).filter(
         EventoDB.id == evento_id
@@ -249,7 +271,8 @@ def excluir_evento(
             detail="Evento não encontrado."
         )
 
-    verificar_dono_evento(evento_db, usuario_atual, db)
+    if not usuario_e_administrador(usuario_atual):
+        verificar_dono_evento(evento_db, usuario_atual, db)
 
     inscricoes = db.query(InscricaoDB).filter(
         InscricaoDB.evento_id == evento_id

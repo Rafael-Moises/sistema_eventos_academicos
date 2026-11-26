@@ -1,4 +1,12 @@
 
+import os
+
+# Chave exclusiva para os testes automatizados.
+# Deve ser definida antes de importar a aplicação.
+os.environ["JWT_SECRET_KEY"] = (
+    "chave-exclusiva-de-testes-pytest-com-mais-de-32-bytes"
+)
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -43,6 +51,14 @@ def db_session():
         tipo="Organizador"
     )
 
+    # Usuário Administrador para os próximos testes de permissões.
+    administrador = UsuarioDB(
+        nome="Administrador Teste",
+        email="administrador@example.com",
+        tipo="Administrador",
+        senha_hash=hash_password("Administrador123!")
+    )
+
     participante = UsuarioDB(
         nome="Participante Teste",
         email="participante@example.com",
@@ -50,6 +66,7 @@ def db_session():
         senha_hash=hash_password("Senha123!")
     )
 
+    # Mantém os dados originais utilizados pelos testes existentes.
     usuario_organizador = UsuarioDB(
         nome="Organizador Teste",
         email="admin.teste@example.com",
@@ -60,6 +77,7 @@ def db_session():
     db.add_all([
         categoria,
         organizador,
+        administrador,
         participante,
         usuario_organizador
     ])

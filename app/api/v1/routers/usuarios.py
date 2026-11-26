@@ -25,7 +25,7 @@ def usuario_atual(
 @router.get("/usuarios")
 def listar_usuarios(
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     return db.query(UsuarioDB).all()
 
@@ -34,7 +34,7 @@ def listar_usuarios(
 def buscar_usuario(
     usuario_id: int,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Participante", "Organizador"))
+    usuario=Depends(exigir_perfis("Administrador", "Participante"))
 ):
     usuario_db = db.query(UsuarioDB).filter(
         UsuarioDB.id == usuario_id
@@ -46,7 +46,10 @@ def buscar_usuario(
             detail="Usuário não encontrado."
         )
 
-    if usuario.tipo.casefold() == "participante" and usuario.id != usuario_id:
+    if (
+        usuario.tipo.strip().casefold() == "participante"
+        and usuario.id != usuario_id
+    ):
         raise HTTPException(
             status_code=403,
             detail="Você só pode consultar seu próprio cadastro."
@@ -59,9 +62,13 @@ def buscar_usuario(
 def criar_usuario(
     dados: Usuario,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
-    if dados.tipo.strip().casefold() not in ("participante", "organizador"):
+    if dados.tipo.strip().casefold() not in (
+        "participante",
+        "organizador",
+        "administrador"
+    ):
         raise HTTPException(
             status_code=400,
             detail="Perfil de usuário inválido."
@@ -99,7 +106,7 @@ def atualizar_usuario(
     usuario_id: int,
     dados: Usuario,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     usuario_db = db.query(UsuarioDB).filter(
         UsuarioDB.id == usuario_id
@@ -109,12 +116,6 @@ def atualizar_usuario(
         raise HTTPException(
             status_code=404,
             detail="Usuário não encontrado."
-        )
-
-    if usuario_db.id == usuario.id and dados.tipo.casefold() != usuario_db.tipo.casefold():
-        raise HTTPException(
-            status_code=403,
-            detail="Não é permitido alterar o próprio perfil."
         )
 
     email_existente = db.query(UsuarioDB).filter(
@@ -128,7 +129,11 @@ def atualizar_usuario(
             detail="Já existe outro usuário com este e-mail."
         )
 
-    if dados.tipo.strip().casefold() not in ("participante", "organizador"):
+    if dados.tipo.strip().casefold() not in (
+        "participante",
+        "organizador",
+        "administrador"
+    ):
         raise HTTPException(
             status_code=400,
             detail="Perfil de usuário inválido."
@@ -151,7 +156,7 @@ def atualizar_usuario(
 def excluir_usuario(
     usuario_id: int,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     if usuario_id == usuario.id:
         raise HTTPException(
@@ -182,4 +187,6 @@ def excluir_usuario(
     db.delete(usuario_db)
     db.commit()
 
-    return {"mensagem": "Usuário excluído com sucesso!"}
+    return {
+        "mensagem": "Usuário excluído com sucesso!"
+    }

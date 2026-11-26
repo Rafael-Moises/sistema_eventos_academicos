@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, timedelta
 
 from app.models.db_models import (
     UsuarioDB,
@@ -55,6 +55,11 @@ def criar_inscricao_confirmada(db_session):
     ).first()
 
     evento = db_session.query(EventoDB).first()
+
+    # Para os testes de emissão, o evento precisa já ter sido realizado.
+    evento.data = (date.today() - timedelta(days=1)).isoformat()
+    db_session.commit()
+    db_session.refresh(evento)
 
     inscricao = InscricaoDB(
         usuario_id=usuario.id,

@@ -24,6 +24,9 @@ def verificar_acesso_inscricao(
 ):
     perfil = (usuario_atual.tipo or "").strip().casefold()
 
+    if perfil == "administrador":
+        return
+
     if perfil == "participante":
         if inscricao.usuario_id != usuario_atual.id:
             raise HTTPException(
@@ -62,10 +65,13 @@ def verificar_acesso_inscricao(
 def listar_inscricoes(
     db: Session = Depends(get_db),
     usuario_atual: UsuarioDB = Depends(
-        exigir_perfis("Participante", "Organizador")
+        exigir_perfis("Administrador", "Participante", "Organizador")
     )
 ):
     perfil = (usuario_atual.tipo or "").strip().casefold()
+
+    if perfil == "administrador":
+        return db.query(InscricaoDB).all()
 
     if perfil == "participante":
         return db.query(InscricaoDB).filter(
@@ -94,7 +100,7 @@ def buscar_inscricao(
     inscricao_id: int,
     db: Session = Depends(get_db),
     usuario_atual: UsuarioDB = Depends(
-        exigir_perfis("Participante", "Organizador")
+        exigir_perfis("Administrador", "Participante", "Organizador")
     )
 ):
     inscricao = db.query(InscricaoDB).filter(
@@ -117,10 +123,12 @@ def criar_inscricao(
     inscricao: Inscricao,
     db: Session = Depends(get_db),
     usuario_atual: UsuarioDB = Depends(
-        exigir_perfis("Participante")
+        exigir_perfis("Administrador", "Participante")
     )
 ):
-    if inscricao.usuario_id != usuario_atual.id:
+    perfil = (usuario_atual.tipo or "").strip().casefold()
+
+    if perfil == "participante" and inscricao.usuario_id != usuario_atual.id:
         raise HTTPException(
             status_code=403,
             detail="Você só pode realizar inscrições em seu próprio nome."
@@ -130,6 +138,16 @@ def criar_inscricao(
         raise HTTPException(
             status_code=400,
             detail="Uma nova inscrição deve ser criada com status Pendente."
+        )
+
+    usuario = db.query(UsuarioDB).filter(
+        UsuarioDB.id == inscricao.usuario_id
+    ).first()
+
+    if usuario is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Usuário não encontrado."
         )
 
     evento = db.query(EventoDB).filter(
@@ -154,7 +172,7 @@ def criar_inscricao(
         )
 
     inscricao_existente = db.query(InscricaoDB).filter(
-        InscricaoDB.usuario_id == usuario_atual.id,
+        InscricaoDB.usuario_id == inscricao.usuario_id,
         InscricaoDB.evento_id == inscricao.evento_id
     ).first()
 
@@ -165,7 +183,7 @@ def criar_inscricao(
         )
 
     nova_inscricao = InscricaoDB(
-        usuario_id=usuario_atual.id,
+        usuario_id=inscricao.usuario_id,
         evento_id=inscricao.evento_id,
         status="Pendente"
     )
@@ -186,7 +204,7 @@ def atualizar_inscricao(
     inscricao: Inscricao,
     db: Session = Depends(get_db),
     usuario_atual: UsuarioDB = Depends(
-        exigir_perfis("Participante")
+        exigir_perfis("Administrador", "Participante")
     )
 ):
     inscricao_db = db.query(InscricaoDB).filter(
@@ -204,12 +222,11 @@ def atualizar_inscricao(
     if inscricao.status != "Cancelada":
         raise HTTPException(
             status_code=403,
-            detail="O participante só pode cancelar sua própria inscrição."
+            detail="Só é permitido cancelar uma inscrição."
         )
 
-    if (
-        inscricao.usuario_id != inscricao_db.usuario_id
-        or inscricao.evento_id != inscricao_db.evento_id
+    if inscricao.usuario_id != inscricao_db.usuario_id or (
+        inscricao.evento_id != inscricao_db.evento_id
     ):
         raise HTTPException(
             status_code=403,
@@ -232,7 +249,7 @@ def excluir_inscricao(
     inscricao_id: int,
     db: Session = Depends(get_db),
     usuario_atual: UsuarioDB = Depends(
-        exigir_perfis("Participante")
+        exigir_perfis("Administrador", "Participante")
     )
 ):
     inscricao_db = db.query(InscricaoDB).filter(

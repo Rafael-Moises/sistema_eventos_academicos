@@ -19,7 +19,7 @@ def listar_categorias(db: Session = Depends(get_db)):
 def criar_categoria(
     categoria: Categoria,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     categoria_existente = db.query(CategoriaDB).filter(
         CategoriaDB.nome == categoria.nome
@@ -32,6 +32,7 @@ def criar_categoria(
         )
 
     nova_categoria = CategoriaDB(nome=categoria.nome)
+
     db.add(nova_categoria)
     db.commit()
     db.refresh(nova_categoria)
@@ -47,7 +48,7 @@ def atualizar_categoria(
     categoria_id: int,
     categoria: Categoria,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     categoria_db = db.query(CategoriaDB).filter(
         CategoriaDB.id == categoria_id
@@ -71,6 +72,7 @@ def atualizar_categoria(
         )
 
     categoria_db.nome = categoria.nome
+
     db.commit()
     db.refresh(categoria_db)
 
@@ -84,7 +86,7 @@ def atualizar_categoria(
 def excluir_categoria(
     categoria_id: int,
     db: Session = Depends(get_db),
-    usuario=Depends(exigir_perfis("Organizador"))
+    usuario=Depends(exigir_perfis("Administrador"))
 ):
     categoria_db = db.query(CategoriaDB).filter(
         CategoriaDB.id == categoria_id
@@ -109,4 +111,6 @@ def excluir_categoria(
     db.delete(categoria_db)
     db.commit()
 
-    return {"mensagem": "Categoria excluída com sucesso!"}
+    return {
+        "mensagem": "Categoria excluída com sucesso!"
+    }

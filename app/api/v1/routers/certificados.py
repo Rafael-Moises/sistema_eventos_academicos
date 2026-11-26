@@ -1,38 +1,67 @@
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db
 from app.core.permissions import exigir_perfis
 from app.models.db_models import (
-    EventoDB,
-    InscricaoDB,
     CertificadoDB,
-    OrganizadorDB,
-    UsuarioDB
+    InscricaoDB,
+    EventoDB,
+    UsuarioDB,
+    OrganizadorDB
 )
 from app.schemas.model import Certificado
+
 
 router = APIRouter(tags=["Certificados"])
 
 
-def verificar_acesso_inscricao(
-    inscricao: InscricaoDB,
-    usuario: UsuarioDB,
-    db: Session
-):
+def converter_data(valor):
+    if isinstance(valor, datetime):
+        return valor.date()
+
+    if isinstance(valor, date):
+        return valor
+
+    return date.fromisoformat(str(valor)[:10])
+
+
+def verificar_data_emissao(data_emissao):
+    data = converter_data(data_emissao)
+
+    if data > date.today():
+        raise HTTPException(
+            status_code=400,
+            detail="A data de emissão do certificado não pode ser futura."
+        )
+
+
+def verificar_acesso_certificado(certificado, usuario, db):
     perfil = (usuario.tipo or "").strip().casefold()
+
+    if perfil == "administrador":
+        return
+
+    inscricao = db.query(InscricaoDB).filter(
+        InscricaoDB.id == certificado.inscricao_id
+    ).first()
+
+    if inscricao is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Inscrição vinculada não encontrada."
+        )
 
     if perfil == "participante":
         if inscricao.usuario_id != usuario.id:
             raise HTTPException(
                 status_code=403,
-                detail="Você só pode acessar seus próprios certificados."
+                detail="Você só pode consultar seus próprios certificados."
             )
-        return inscricao
+        return
 
     if perfil == "organizador":
         evento = db.query(EventoDB).filter(
@@ -43,18 +72,16 @@ def verificar_acesso_inscricao(
             OrganizadorDB.id == evento.organizador_id
         ).first() if evento else None
 
-        email_organizador = (
-            (organizador.email or "").strip().casefold()
-            if organizador else ""
-        )
-        email_usuario = (usuario.email or "").strip().casefold()
-
-        if not organizador or email_organizador != email_usuario:
+        if (
+            organizador is None
+            or (organizador.email or "").strip().casefold()
+            != (usuario.email or "").strip().casefold()
+        ):
             raise HTTPException(
                 status_code=403,
                 detail="Você só pode acessar certificados dos seus eventos."
             )
-        return inscricao
+        return
 
     raise HTTPException(
         status_code=403,
@@ -62,80 +89,64 @@ def verificar_acesso_inscricao(
     )
 
 
-def buscar_inscricao_do_certificado(
-    certificado: CertificadoDB,
-    usuario: UsuarioDB,
-    db: Session
-):
-    inscricao = db.query(InscricaoDB).filter(
-        InscricaoDB.id == certificado.inscricao_id
-    ).first()
-
-    if inscricao is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Inscrição não encontrada."
-        )
-
-    verificar_acesso_inscricao(inscricao, usuario, db)
-    return inscricao
-
-
-def validar_data_emissao(data):
-    try:
-        data_emissao = date.fromisoformat(data)
-    except (ValueError, TypeError):
-        raise HTTPException(
-            status_code=400,
-            detail="A data de emissão deve estar no formato AAAA-MM-DD."
-        )
-
-    if data_emissao > date.today():
-        raise HTTPException(
-            status_code=400,
-            detail="A data de emissão não pode ser futura."
-        )
-
-
 @router.get("/certificados")
 def listar_certificados(
     db: Session = Depends(get_db),
-    usuario: UsuarioDB = Depends(
-        exigir_perfis("Participante", "Organizador")
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador", "Participante")
     )
 ):
-    consulta = db.query(CertificadoDB).join(
-        InscricaoDB,
-        CertificadoDB.inscricao_id == InscricaoDB.id
-    )
+    perfil = (usuario_atual.tipo or "").strip().casefold()
 
-    perfil = (usuario.tipo or "").strip().casefold()
+    if perfil == "administrador":
+        return db.query(CertificadoDB).all()
 
     if perfil == "participante":
-        consulta = consulta.filter(
-            InscricaoDB.usuario_id == usuario.id
-        )
-    else:
-        consulta = consulta.join(
-            EventoDB,
-            InscricaoDB.evento_id == EventoDB.id
-        ).join(
-            OrganizadorDB,
-            EventoDB.organizador_id == OrganizadorDB.id
-        ).filter(
-            func.lower(func.trim(OrganizadorDB.email))
-            == (usuario.email or "").strip().casefold()
-        )
+        inscricoes = db.query(InscricaoDB).filter(
+            InscricaoDB.usuario_id == usuario_atual.id
+        ).all()
 
-    return consulta.all()
+        ids_inscricoes = [item.id for item in inscricoes]
+
+        if not ids_inscricoes:
+            return []
+
+        return db.query(CertificadoDB).filter(
+            CertificadoDB.inscricao_id.in_(ids_inscricoes)
+        ).all()
+
+    eventos = db.query(EventoDB).join(
+        OrganizadorDB,
+        EventoDB.organizador_id == OrganizadorDB.id
+    ).filter(
+        OrganizadorDB.email.ilike(usuario_atual.email)
+    ).all()
+
+    ids_eventos = [evento.id for evento in eventos]
+
+    if not ids_eventos:
+        return []
+
+    inscricoes = db.query(InscricaoDB).filter(
+        InscricaoDB.evento_id.in_(ids_eventos)
+    ).all()
+
+    ids_inscricoes = [item.id for item in inscricoes]
+
+    if not ids_inscricoes:
+        return []
+
+    return db.query(CertificadoDB).filter(
+        CertificadoDB.inscricao_id.in_(ids_inscricoes)
+    ).all()
 
 
 @router.get("/certificados/{certificado_id}")
 def buscar_certificado(
     certificado_id: int,
     db: Session = Depends(get_db),
-    usuario: UsuarioDB = Depends(
-        exigir_perfis("Participante", "Organizador")
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador", "Participante")
     )
 ):
     certificado = db.query(CertificadoDB).filter(
@@ -148,19 +159,21 @@ def buscar_certificado(
             detail="Certificado não encontrado."
         )
 
-    buscar_inscricao_do_certificado(certificado, usuario, db)
+    verificar_acesso_certificado(certificado, usuario_atual, db)
 
     return certificado
 
 
 @router.post("/certificados", status_code=201)
-def criar_certificado(
+def emitir_certificado(
     certificado: Certificado,
     db: Session = Depends(get_db),
-    usuario: UsuarioDB = Depends(
-        exigir_perfis("Organizador")
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
+    verificar_data_emissao(certificado.data_emissao)
+
     inscricao = db.query(InscricaoDB).filter(
         InscricaoDB.id == certificado.inscricao_id
     ).first()
@@ -171,15 +184,48 @@ def criar_certificado(
             detail="Inscrição não encontrada."
         )
 
-    verificar_acesso_inscricao(inscricao, usuario, db)
+    if (usuario_atual.tipo or "").strip().casefold() == "organizador":
+        evento = db.query(EventoDB).filter(
+            EventoDB.id == inscricao.evento_id
+        ).first()
+
+        organizador = db.query(OrganizadorDB).filter(
+            OrganizadorDB.id == evento.organizador_id
+        ).first() if evento else None
+
+        if (
+            organizador is None
+            or (organizador.email or "").strip().casefold()
+            != (usuario_atual.email or "").strip().casefold()
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Você só pode emitir certificados para seus próprios eventos."
+            )
 
     if inscricao.status != "Confirmada":
         raise HTTPException(
             status_code=400,
-            detail="O certificado só pode ser emitido para uma inscrição confirmada."
+            detail="Só é possível emitir certificado para inscrição confirmada."
         )
 
-    validar_data_emissao(certificado.data_emissao)
+    evento = db.query(EventoDB).filter(
+        EventoDB.id == inscricao.evento_id
+    ).first()
+
+    if evento is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Evento não encontrado."
+        )
+
+    data_evento = converter_data(evento.data)
+
+    if data_evento >= date.today():
+        raise HTTPException(
+            status_code=400,
+            detail="Não é possível emitir certificado antes da realização do evento."
+        )
 
     existente = db.query(CertificadoDB).filter(
         CertificadoDB.inscricao_id == certificado.inscricao_id
@@ -188,17 +234,7 @@ def criar_certificado(
     if existente:
         raise HTTPException(
             status_code=400,
-            detail="Já existe um certificado para esta inscrição."
-        )
-
-    codigo_existente = db.query(CertificadoDB).filter(
-        CertificadoDB.codigo == certificado.codigo
-    ).first()
-
-    if codigo_existente:
-        raise HTTPException(
-            status_code=400,
-            detail="Já existe um certificado com este código."
+            detail="Já existe certificado para esta inscrição."
         )
 
     novo_certificado = CertificadoDB(
@@ -222,10 +258,12 @@ def atualizar_certificado(
     certificado_id: int,
     certificado: Certificado,
     db: Session = Depends(get_db),
-    usuario: UsuarioDB = Depends(
-        exigir_perfis("Organizador")
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
+    verificar_data_emissao(certificado.data_emissao)
+
     certificado_db = db.query(CertificadoDB).filter(
         CertificadoDB.id == certificado_id
     ).first()
@@ -236,35 +274,12 @@ def atualizar_certificado(
             detail="Certificado não encontrado."
         )
 
-    buscar_inscricao_do_certificado(certificado_db, usuario, db)
+    verificar_acesso_certificado(certificado_db, usuario_atual, db)
 
-    inscricao = db.query(InscricaoDB).filter(
-        InscricaoDB.id == certificado.inscricao_id
-    ).first()
-
-    if inscricao is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Inscrição não encontrada."
-        )
-
-    verificar_acesso_inscricao(inscricao, usuario, db)
-
-    if inscricao.status != "Confirmada":
+    if certificado.inscricao_id != certificado_db.inscricao_id:
         raise HTTPException(
             status_code=400,
-            detail="O certificado só pode ser associado a uma inscrição confirmada."
-        )
-
-    outro = db.query(CertificadoDB).filter(
-        CertificadoDB.inscricao_id == certificado.inscricao_id,
-        CertificadoDB.id != certificado_id
-    ).first()
-
-    if outro:
-        raise HTTPException(
-            status_code=400,
-            detail="Já existe outro certificado para esta inscrição."
+            detail="Não é permitido transferir certificado para outra inscrição."
         )
 
     codigo_existente = db.query(CertificadoDB).filter(
@@ -275,12 +290,9 @@ def atualizar_certificado(
     if codigo_existente:
         raise HTTPException(
             status_code=400,
-            detail="Já existe outro certificado com este código."
+            detail="Este código de certificado já está em uso."
         )
 
-    validar_data_emissao(certificado.data_emissao)
-
-    certificado_db.inscricao_id = certificado.inscricao_id
     certificado_db.codigo = certificado.codigo
     certificado_db.data_emissao = certificado.data_emissao
 
@@ -297,8 +309,8 @@ def atualizar_certificado(
 def excluir_certificado(
     certificado_id: int,
     db: Session = Depends(get_db),
-    usuario: UsuarioDB = Depends(
-        exigir_perfis("Organizador")
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
     certificado = db.query(CertificadoDB).filter(
@@ -311,7 +323,7 @@ def excluir_certificado(
             detail="Certificado não encontrado."
         )
 
-    buscar_inscricao_do_certificado(certificado, usuario, db)
+    verificar_acesso_certificado(certificado, usuario_atual, db)
 
     db.delete(certificado)
     db.commit()

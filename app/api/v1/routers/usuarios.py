@@ -7,7 +7,7 @@ from app.core.permissions import exigir_perfis
 from app.models.db_models import UsuarioDB, InscricaoDB
 from app.schemas.model import Usuario
 
-router = APIRouter(tags=["Usuarios"])
+router = APIRouter(tags=["Usuários"])
 
 
 @router.get("/me")

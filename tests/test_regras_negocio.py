@@ -34,6 +34,14 @@ def obter_token_participante(client):
     )
 
 
+def obter_token_administrador(client):
+    return obter_token(
+        client,
+        "administrador@example.com",
+        "Administrador123!"
+    )
+
+
 def dados_evento_validos(**alteracoes):
     dados = {
         "titulo": "Novo Evento de Tecnologia",
@@ -56,7 +64,6 @@ def criar_inscricao_confirmada(db_session):
 
     evento = db_session.query(EventoDB).first()
 
-    # Para os testes de emissão, o evento precisa já ter sido realizado.
     evento.data = (date.today() - timedelta(days=1)).isoformat()
     db_session.commit()
     db_session.refresh(evento)
@@ -80,7 +87,6 @@ def criar_certificado(db_session, inscricao, codigo):
         codigo=codigo,
         data_emissao=date.today().isoformat()
     )
-
     db_session.add(certificado)
     db_session.commit()
     db_session.refresh(certificado)
@@ -165,7 +171,6 @@ def test_impedir_inscricao_em_evento_inexistente(
     usuario = db_session.query(UsuarioDB).filter_by(
         email="participante@example.com"
     ).first()
-
     token = obter_token_participante(client)
 
     resposta = client.post(
@@ -185,7 +190,6 @@ def test_impedir_inscricao_duplicada(client, db_session):
     usuario = db_session.query(UsuarioDB).filter_by(
         email="participante@example.com"
     ).first()
-
     evento = db_session.query(EventoDB).first()
     token = obter_token_participante(client)
 
@@ -228,7 +232,6 @@ def test_cancelar_propria_inscricao(client, db_session):
     usuario = db_session.query(UsuarioDB).filter_by(
         email="participante@example.com"
     ).first()
-
     evento = db_session.query(EventoDB).first()
     token = obter_token_participante(client)
 
@@ -377,6 +380,7 @@ def test_impedir_reducao_de_vagas_abaixo_das_inscricoes_ativas(
     ])
 
     db_session.commit()
+
     token = obter_token_organizador(client)
 
     resposta = client.put(
@@ -484,7 +488,6 @@ def test_impedir_emissao_de_certificado_duplicado(
 ):
     inscricao = criar_inscricao_confirmada(db_session)
     token = obter_token_organizador(client)
-
     headers = {"Authorization": f"Bearer {token}"}
 
     dados = {
@@ -727,6 +730,159 @@ def test_impedir_atualizacao_com_codigo_ja_utilizado(
             "codigo": "CERT-SEGUNDO",
             "data_emissao": date.today().isoformat()
         }
+    )
+
+    assert resposta.status_code == 400
+
+
+# ==========================================
+# TESTES DE CONFIRMACAO DE INSCRICOES
+# ==========================================
+
+def criar_inscricao_para_evento(db_session, evento):
+    usuario = db_session.query(UsuarioDB).filter_by(
+        email="participante@example.com"
+    ).first()
+
+    inscricao = InscricaoDB(
+        usuario_id=usuario.id,
+        evento_id=evento.id,
+        status="Pendente"
+    )
+
+    db_session.add(inscricao)
+    db_session.commit()
+    db_session.refresh(inscricao)
+
+    return inscricao
+
+
+def criar_evento_de_outro_organizador(db_session):
+    outro_organizador = OrganizadorDB(
+        nome="Outro Organizador",
+        email="outro@example.com",
+        tipo="Organizador"
+    )
+
+    db_session.add(outro_organizador)
+    db_session.commit()
+    db_session.refresh(outro_organizador)
+
+    evento = EventoDB(
+        titulo="Evento de Outro Organizador",
+        descricao="Evento para teste de permissao.",
+        data="2099-12-20",
+        horario="14:00",
+        local="Sala de Testes",
+        categoria_id=1,
+        organizador_id=outro_organizador.id,
+        vagas=30
+    )
+
+    db_session.add(evento)
+    db_session.commit()
+    db_session.refresh(evento)
+
+    return evento
+
+
+def test_administrador_pode_confirmar_inscricao_de_qualquer_evento(
+    client,
+    db_session
+):
+    evento = criar_evento_de_outro_organizador(db_session)
+    inscricao = criar_inscricao_para_evento(db_session, evento)
+
+    token = obter_token_administrador(client)
+
+    resposta = client.patch(
+        f"/inscricoes/{inscricao.id}/confirmar",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["inscricao"]["status"] == "Confirmada"
+
+
+def test_organizador_pode_confirmar_inscricao_do_proprio_evento(
+    client,
+    db_session
+):
+    evento = db_session.query(EventoDB).first()
+    inscricao = criar_inscricao_para_evento(db_session, evento)
+
+    token = obter_token_organizador(client)
+
+    resposta = client.patch(
+        f"/inscricoes/{inscricao.id}/confirmar",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["inscricao"]["status"] == "Confirmada"
+
+
+def test_organizador_nao_pode_confirmar_inscricao_de_outro_organizador(
+    client,
+    db_session
+):
+    evento = criar_evento_de_outro_organizador(db_session)
+    inscricao = criar_inscricao_para_evento(db_session, evento)
+
+    token = obter_token_organizador(client)
+
+    resposta = client.patch(
+        f"/inscricoes/{inscricao.id}/confirmar",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert resposta.status_code == 403
+    assert inscricao.status == "Pendente"
+
+
+def test_participante_nao_pode_confirmar_inscricao(
+    client,
+    db_session
+):
+    evento = db_session.query(EventoDB).first()
+    inscricao = criar_inscricao_para_evento(db_session, evento)
+
+    token = obter_token_participante(client)
+
+    resposta = client.patch(
+        f"/inscricoes/{inscricao.id}/confirmar",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert resposta.status_code == 403
+    assert inscricao.status == "Pendente"
+
+
+def test_impedir_confirmacao_de_inscricao_ja_confirmada(
+    client,
+    db_session
+):
+    evento = db_session.query(EventoDB).first()
+
+    usuario = db_session.query(UsuarioDB).filter_by(
+        email="participante@example.com"
+    ).first()
+
+    inscricao = InscricaoDB(
+        usuario_id=usuario.id,
+        evento_id=evento.id,
+        status="Confirmada"
+    )
+
+    db_session.add(inscricao)
+    db_session.commit()
+    db_session.refresh(inscricao)
+
+    token = obter_token_organizador(client)
+
+    resposta = client.patch(
+        f"/inscricoes/{inscricao.id}/confirmar",
+        headers={"Authorization": f"Bearer {token}"}
     )
 
     assert resposta.status_code == 400

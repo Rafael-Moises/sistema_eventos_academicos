@@ -244,6 +244,43 @@ def atualizar_inscricao(
     }
 
 
+@router.patch("/inscricoes/{inscricao_id}/confirmar")
+def confirmar_inscricao(
+    inscricao_id: int,
+    db: Session = Depends(get_db),
+    usuario_atual: UsuarioDB = Depends(
+        exigir_perfis("Administrador", "Organizador")
+    )
+):
+    inscricao_db = db.query(InscricaoDB).filter(
+        InscricaoDB.id == inscricao_id
+    ).first()
+
+    if inscricao_db is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Inscrição não encontrada."
+        )
+
+    verificar_acesso_inscricao(inscricao_db, usuario_atual, db)
+
+    if inscricao_db.status != "Pendente":
+        raise HTTPException(
+            status_code=400,
+            detail="Somente inscrições pendentes podem ser confirmadas."
+        )
+
+    inscricao_db.status = "Confirmada"
+
+    db.commit()
+    db.refresh(inscricao_db)
+
+    return {
+        "mensagem": "Inscrição confirmada com sucesso!",
+        "inscricao": inscricao_db
+    }
+
+
 @router.delete("/inscricoes/{inscricao_id}")
 def excluir_inscricao(
     inscricao_id: int,

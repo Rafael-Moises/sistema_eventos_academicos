@@ -12,6 +12,10 @@ router = APIRouter(tags=["Organizadores"])
 
 
 def verificar_dono(organizador, usuario):
+    # Administrador pode gerenciar qualquer organizador.
+    if usuario.tipo == "Administrador":
+        return
+
     email_organizador = (
         (organizador.email or "").strip().casefold()
     )
@@ -30,7 +34,7 @@ def verificar_dono(organizador, usuario):
 def listar_organizadores(
     db: Session = Depends(get_db),
     usuario=Depends(
-        exigir_perfis("Participante", "Organizador")
+        exigir_perfis("Administrador", "Participante", "Organizador")
     )
 ):
     return db.query(OrganizadorDB).all()
@@ -41,7 +45,7 @@ def buscar_organizador(
     organizador_id: int,
     db: Session = Depends(get_db),
     usuario=Depends(
-        exigir_perfis("Participante", "Organizador")
+        exigir_perfis("Administrador", "Participante", "Organizador")
     )
 ):
     organizador = db.query(OrganizadorDB).filter(
@@ -62,7 +66,7 @@ def criar_organizador(
     organizador: Organizador,
     db: Session = Depends(get_db),
     usuario=Depends(
-        exigir_perfis("Organizador")
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
     email_solicitado = (
@@ -72,7 +76,12 @@ def criar_organizador(
         (usuario.email or "").strip().casefold()
     )
 
-    if email_solicitado != email_usuario:
+    # Organizador comum só pode cadastrar o próprio registro.
+    # Administrador pode cadastrar qualquer organizador.
+    if (
+        usuario.tipo != "Administrador"
+        and email_solicitado != email_usuario
+    ):
         raise HTTPException(
             status_code=403,
             detail="Você só pode cadastrar seu próprio e-mail."
@@ -80,7 +89,7 @@ def criar_organizador(
 
     existente = db.query(OrganizadorDB).filter(
         func.lower(func.trim(OrganizadorDB.email))
-        == email_usuario
+        == email_solicitado
     ).first()
 
     if existente:
@@ -91,7 +100,7 @@ def criar_organizador(
 
     novo = OrganizadorDB(
         nome=organizador.nome,
-        email=usuario.email,
+        email=organizador.email,
         tipo="Organizador"
     )
 
@@ -111,7 +120,7 @@ def atualizar_organizador(
     dados: Organizador,
     db: Session = Depends(get_db),
     usuario=Depends(
-        exigir_perfis("Organizador")
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
     organizador = db.query(OrganizadorDB).filter(
@@ -129,17 +138,40 @@ def atualizar_organizador(
     email_solicitado = (
         (dados.email or "").strip().casefold()
     )
+    email_atual = (
+        (organizador.email or "").strip().casefold()
+    )
     email_usuario = (
         (usuario.email or "").strip().casefold()
     )
 
-    if email_solicitado != email_usuario:
-        raise HTTPException(
-            status_code=403,
-            detail="Não é permitido alterar o e-mail do organizador."
-        )
+    # Organizador comum não pode alterar seu e-mail.
+    if usuario.tipo != "Administrador":
+        if email_solicitado != email_usuario:
+            raise HTTPException(
+                status_code=403,
+                detail="Não é permitido alterar o e-mail do organizador."
+            )
+
+    # Evita duplicidade de e-mail.
+    if email_solicitado != email_atual:
+        duplicado = db.query(OrganizadorDB).filter(
+            func.lower(func.trim(OrganizadorDB.email))
+            == email_solicitado,
+            OrganizadorDB.id != organizador_id
+        ).first()
+
+        if duplicado:
+            raise HTTPException(
+                status_code=400,
+                detail="Já existe um organizador com este e-mail."
+            )
 
     organizador.nome = dados.nome
+
+    if usuario.tipo == "Administrador":
+        organizador.email = dados.email
+
     organizador.tipo = "Organizador"
 
     db.commit()
@@ -156,7 +188,7 @@ def excluir_organizador(
     organizador_id: int,
     db: Session = Depends(get_db),
     usuario=Depends(
-        exigir_perfis("Organizador")
+        exigir_perfis("Administrador", "Organizador")
     )
 ):
     organizador = db.query(OrganizadorDB).filter(

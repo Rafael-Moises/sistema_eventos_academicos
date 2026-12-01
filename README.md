@@ -1,7 +1,6 @@
-
 # Sistema de Gestão de Eventos Acadêmicos
 
-API REST desenvolvida com Python e FastAPI para gerenciamento de eventos acadêmicos, incluindo usuários, categorias, inscrições, certificados e organizadores, com autenticação JWT, autorização e regras de negócio.
+API REST desenvolvida com Python e FastAPI para gerenciamento de eventos acadêmicos, incluindo usuários, categorias, eventos, inscrições, certificados e organizadores. O sistema utiliza autenticação JWT, controle de acesso por perfis, regras de negócio e persistência em PostgreSQL.
 
 ## Equipe
 
@@ -13,7 +12,9 @@ API REST desenvolvida com Python e FastAPI para gerenciamento de eventos acadêm
 
 ## Objetivo
 
-Centralizar o gerenciamento de eventos acadêmicos, permitindo cadastro, consulta, atualização e exclusão de informações, aplicação de regras de negócio, integração com PostgreSQL e controle de acesso.
+Centralizar o gerenciamento de eventos acadêmicos, permitindo o cadastro e a consulta de eventos, o gerenciamento de inscrições e certificados e o controle de acesso de participantes, organizadores e administradores.
+
+O projeto busca garantir integridade dos dados, segurança na autenticação e aplicação de regras de negócio durante as operações da API.
 
 ## Tecnologias utilizadas
 
@@ -29,6 +30,8 @@ Centralizar o gerenciamento de eventos acadêmicos, permitindo cadastro, consult
 - Python-dotenv
 - Pytest
 - HTTPX
+- Docker
+- Docker Compose
 
 ## Funcionalidades
 
@@ -36,59 +39,96 @@ Centralizar o gerenciamento de eventos acadêmicos, permitindo cadastro, consult
 
 - Cadastro, consulta, atualização e exclusão de eventos.
 - Gerenciamento de categorias.
-- Gerenciamento de usuários.
+- Cadastro e gerenciamento de usuários.
 - Gerenciamento de organizadores.
-- Controle de inscrições.
-- Emissão e gerenciamento de certificados.
+- Controle de inscrições em eventos.
+- Confirmação e cancelamento de inscrições.
+- Emissão, consulta e gerenciamento de certificados.
 
 ### Autenticação e segurança
 
-- Cadastro de usuários com credenciais.
-- Armazenamento de senhas com hash Argon2.
+- Cadastro público de usuários participantes.
 - Login por e-mail e senha.
+- Armazenamento de senhas utilizando hash Argon2.
 - Geração e validação de tokens JWT.
 - Expiração configurável dos tokens.
-- Proteção de rotas.
-- Consulta do usuário autenticado pelo endpoint `/me`.
-- Respostas HTTP 401 para autenticação inválida ou ausente.
+- Proteção de rotas por autenticação.
+- Identificação do usuário autenticado pelo endpoint `GET /me`.
+- Respostas HTTP 401 para falhas de autenticação.
 - Respostas HTTP 403 para operações sem permissão.
+- Configuração de informações sensíveis por variáveis de ambiente.
 
-### Perfis de acesso
+## Perfis de acesso e permissões
 
-**Participante**
-- Consultar eventos e categorias.
-- Realizar inscrições.
-- Consultar e gerenciar suas próprias inscrições, respeitando as regras de negócio.
-- Consultar seus próprios dados e certificados.
+O sistema possui três perfis principais:
 
-**Organizador**
-- Cadastrar, atualizar e excluir seus próprios eventos.
+### Administrador
+
+- Gerenciar usuários.
 - Gerenciar categorias.
-- Consultar inscrições dos próprios eventos.
-- Emitir e gerenciar certificados dos próprios eventos.
-- Administrar usuários e seu próprio registro de organizador, conforme as permissões implementadas.
+- Gerenciar eventos.
+- Gerenciar organizadores.
+- Consultar e administrar inscrições.
+- Gerenciar certificados.
+- Acessar operações administrativas do sistema.
+
+### Organizador
+
+- Cadastrar eventos vinculados à própria conta.
+- Consultar eventos.
+- Atualizar e excluir os próprios eventos, respeitando as regras de negócio.
+- Gerenciar inscrições dos próprios eventos.
+- Confirmar inscrições dos próprios eventos.
+- Emitir e gerenciar certificados relacionados aos próprios eventos.
+- Gerenciar seu próprio registro de organizador, respeitando as permissões implementadas.
+
+### Participante
+
+- Consultar eventos e categorias.
+- Realizar inscrições em eventos.
+- Consultar e gerenciar suas próprias inscrições.
+- Consultar seus próprios certificados.
+- Consultar seus próprios dados autenticados.
+
+### Resumo da matriz de permissões
+
+| Recurso | Administrador | Organizador | Participante |
+|---|---|---|---|
+| Usuários | Gerenciamento administrativo | Acesso conforme autorização | Dados próprios |
+| Eventos | Gerenciamento geral | Próprios eventos | Consulta |
+| Categorias | Gerenciamento | Consulta | Consulta |
+| Organizadores | Gerenciamento geral | Próprio registro | Consulta |
+| Inscrições | Gerenciamento geral | Inscrições dos próprios eventos | Próprias inscrições |
+| Certificados | Gerenciamento geral | Certificados dos próprios eventos | Próprios certificados |
+
+As permissões são aplicadas nas rotas da API e complementadas por verificações de propriedade dos recursos.
 
 ## Regras de negócio
 
-- E-mails de usuários devem ser únicos.
-- E-mails de organizadores devem ser únicos.
-- Nomes de categorias devem ser únicos.
-- Eventos devem possuir pelo menos uma vaga.
-- Eventos não podem possuir data passada.
-- Um usuário não pode se inscrever duas vezes no mesmo evento.
-- Inscrições ativas não podem ultrapassar o número de vagas.
-- Inscrições canceladas não ocupam vagas.
-- Certificados só podem ser emitidos para inscrições confirmadas.
-- Uma inscrição não pode possuir mais de um certificado.
-- O código do certificado deve ser único.
-- Eventos com inscrições não podem ser excluídos.
-- Inscrições com certificados não podem ser excluídas.
-- Participantes só podem gerenciar suas próprias inscrições.
-- Organizadores só podem administrar seus próprios eventos e certificados relacionados.
+O sistema implementa regras para garantir a consistência dos dados e o funcionamento correto dos processos acadêmicos:
+
+1. O e-mail dos usuários deve ser único.
+2. O e-mail dos organizadores deve ser único.
+3. Os nomes das categorias devem ser únicos.
+4. Eventos devem possuir pelo menos uma vaga.
+5. Eventos não podem possuir data passada.
+6. Um usuário não pode se inscrever duas vezes no mesmo evento.
+7. Inscrições ativas não podem ultrapassar o número de vagas disponíveis.
+8. Inscrições canceladas não ocupam vagas.
+9. Novas inscrições devem iniciar com status pendente.
+10. Certificados só podem ser emitidos para inscrições confirmadas.
+11. Uma inscrição não pode possuir mais de um certificado.
+12. O código do certificado deve ser único.
+13. Eventos com inscrições não podem ser excluídos.
+14. Inscrições com certificados não podem ser excluídas.
+15. Participantes só podem gerenciar suas próprias inscrições.
+16. Organizadores só podem administrar os próprios eventos e os recursos relacionados.
+17. A data de emissão de um certificado não pode ser futura.
+18. Não é permitido excluir o próprio usuário administrador.
 
 ## Banco de dados
 
-O projeto utiliza PostgreSQL e SQLAlchemy.
+O projeto utiliza PostgreSQL como banco de dados relacional e SQLAlchemy para o mapeamento objeto-relacional (ORM).
 
 Principais tabelas:
 
@@ -99,63 +139,82 @@ Principais tabelas:
 - `certificados`
 - `organizadores`
 
-As relações são estabelecidas por chaves estrangeiras e restrições de integridade.
+As entidades possuem relacionamentos estabelecidos por chaves estrangeiras e restrições de integridade, garantindo a consistência entre os registros.
 
 ## Endpoints principais
 
+A API disponibiliza operações para os principais recursos do sistema.
+
 | Método | Endpoint | Descrição |
 |---|---|---|
-| POST | `/auth/register` | Cadastro de usuário |
-| POST | `/auth/login` | Login e geração de token |
-| GET | `/me` | Dados do usuário autenticado |
+| POST | `/auth/register` | Cadastro público de participante |
+| POST | `/auth/login` | Login e geração de token JWT |
+| GET | `/me` | Consulta dos dados do usuário autenticado |
+| GET | `/usuarios` | Listagem administrativa de usuários |
+| POST | `/usuarios` | Cadastro administrativo de usuário |
 | GET | `/eventos` | Listagem de eventos |
 | POST | `/eventos` | Cadastro de evento |
+| GET | `/eventos/{evento_id}` | Consulta de evento |
+| PUT | `/eventos/{evento_id}` | Atualização de evento |
+| DELETE | `/eventos/{evento_id}` | Exclusão de evento |
 | GET | `/categorias` | Listagem de categorias |
-| GET | `/usuarios` | Consulta de usuários |
-| GET | `/inscricoes` | Consulta de inscrições |
+| POST | `/categorias` | Cadastro de categoria |
+| GET | `/inscricoes` | Listagem de inscrições conforme perfil |
 | POST | `/inscricoes` | Realização de inscrição |
-| GET | `/certificados` | Consulta de certificados |
+| GET | `/certificados` | Consulta de certificados conforme perfil |
 | POST | `/certificados` | Emissão de certificado |
 | GET | `/organizadores` | Consulta de organizadores |
+| POST | `/organizadores` | Cadastro de organizador |
 
-A documentação interativa do Swagger apresenta todos os endpoints disponíveis e seus respectivos parâmetros e respostas.
+A documentação Swagger apresenta os demais endpoints, parâmetros, modelos de dados e respostas disponíveis.
 
 ## Autenticação da API
 
 A autenticação utiliza JWT (JSON Web Token).
 
-Após realizar o login, o token recebido deve ser enviado no cabeçalho:
+Para acessar as rotas protegidas:
+
+1. Realize o login pelo endpoint `POST /auth/login`.
+2. Informe o e-mail e a senha cadastrados.
+3. Receba o token de acesso.
+4. Utilize o token no cabeçalho das requisições protegidas.
+
+Formato do cabeçalho:
 
 `Authorization: Bearer SEU_TOKEN`
 
-As rotas protegidas exigem autenticação válida e respeitam as permissões de cada perfil.
+Os tokens possuem prazo de validade configurável. As rotas protegidas verificam a autenticidade do token e as permissões do perfil do usuário.
 
 ## Testes automatizados
 
-O projeto utiliza Pytest e HTTPX para verificar o funcionamento da API e suas regras de negócio.
+O projeto utiliza Pytest e HTTPX para verificar o funcionamento da API, suas regras de negócio e os controles de segurança.
 
-A suíte atual possui **41 testes automatizados**, abrangendo:
+A última execução registrada da suíte apresentou **51 testes automatizados aprovados**.
+
+Os testes abrangem:
 
 - Cadastro e autenticação.
 - Validação de credenciais.
 - Proteção de rotas.
 - Controle de permissões.
-- Inscrições.
-- Validação de eventos.
+- Operações CRUD.
+- Inscrições em eventos.
+- Validação de regras de negócio.
 - Emissão e gerenciamento de certificados.
 - Restrições de acesso entre usuários.
+- Verificação de propriedade dos recursos.
 
-Os testes utilizam banco SQLite em memória, isolado do banco PostgreSQL de desenvolvimento.
+Os testes utilizam banco SQLite em memória, isolado do banco PostgreSQL utilizado no ambiente de desenvolvimento e produção.
 
 ### Executar os testes
 
-Na raiz do projeto:
+Na raiz do projeto, com o ambiente virtual configurado:
 
 ```bash
 PYTHONPATH=. ./venv/bin/pytest -v
 ```
 
-## Como executar o projeto
+## Como executar o projeto localmente
 
 ### 1. Clonar o repositório
 
@@ -185,7 +244,7 @@ Crie um banco de dados PostgreSQL chamado:
 
 Configure também um usuário com permissões de acesso ao banco.
 
-### 5. Configurar variáveis de ambiente
+### 5. Configurar as variáveis de ambiente
 
 Crie um arquivo `.env` na raiz do projeto.
 
@@ -201,13 +260,15 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 SQL_ECHO=false
 ```
 
+Descrição das variáveis:
+
 - `DATABASE_URL`: endereço de conexão com PostgreSQL.
-- `JWT_SECRET_KEY`: chave privada para assinatura dos tokens.
-- `JWT_ALGORITHM`: algoritmo utilizado pelo JWT.
-- `ACCESS_TOKEN_EXPIRE_MINUTES`: tempo de validade do token.
+- `JWT_SECRET_KEY`: chave utilizada para assinatura dos tokens.
+- `JWT_ALGORITHM`: algoritmo de assinatura do JWT.
+- `ACCESS_TOKEN_EXPIRE_MINUTES`: tempo de validade do token em minutos.
 - `SQL_ECHO`: ativa ou desativa a exibição das consultas SQL no terminal.
 
-**Importante:** não compartilhe o arquivo `.env` nem envie credenciais reais ao GitHub. Utilize `.env.example` para documentar as variáveis necessárias.
+**Importante:** não compartilhe o arquivo `.env` nem envie credenciais reais ao GitHub. Utilize o arquivo `.env.example` para documentar as variáveis necessárias.
 
 ### 6. Executar a aplicação
 
@@ -215,11 +276,25 @@ SQL_ECHO=false
 ./venv/bin/uvicorn app.main:app --reload
 ```
 
-### 7. Acessar o Swagger
+### 7. Acessar a documentação local
 
-Abra:
+Swagger:
 
 http://127.0.0.1:8000/docs
+
+## Execução em produção
+
+A API está publicada na plataforma Railway, utilizando HTTPS e banco de dados PostgreSQL.
+
+**Endereço público da API:**
+
+https://sistemaeventosacademicos-production.up.railway.app
+
+**Documentação Swagger em produção:**
+
+https://sistemaeventosacademicos-production.up.railway.app/docs
+
+O ambiente de produção utiliza variáveis de ambiente para configuração da conexão com o banco de dados e da chave de assinatura dos tokens JWT.
 
 ## Estrutura do projeto
 
@@ -268,17 +343,29 @@ sistema_eventos_academicos/
 └── README.md
 ```
 
+### Organização da arquitetura
+
+- `app/api/v1/routers/`: rotas e operações dos recursos da API.
+- `app/core/`: configurações, dependências, segurança e permissões.
+- `app/database/`: conexão e configuração do banco de dados.
+- `app/models/`: modelos e entidades persistidas.
+- `app/schemas/`: schemas e validação dos dados.
+- `tests/`: testes automatizados da aplicação.
+- `docs/`: documentação complementar do projeto.
+
 ## Documentação interativa
 
-A API utiliza Swagger UI, disponibilizado pelo FastAPI:
+A API utiliza Swagger UI, disponibilizado pelo FastAPI.
+
+**Ambiente local:**
 
 http://127.0.0.1:8000/docs
 
-A documentação permite consultar os endpoints, visualizar os esquemas de dados e testar as operações da API.
+**Ambiente de produção:**
 
----
+https://sistemaeventosacademicos-production.up.railway.app/docs
 
-Projeto acadêmico desenvolvido como parte das atividades da graduação em Análise e Desenvolvimento de Sistemas.
+A documentação permite consultar os endpoints, visualizar os schemas, verificar parâmetros e testar as operações da API.
 
 ## Execução com Docker
 
@@ -306,12 +393,6 @@ sudo docker compose up -d --build
 
 O Docker Compose inicia o PostgreSQL e a API, aguardando o banco ficar saudável antes de iniciar a aplicação.
 
-### Acessar a API
-
-Swagger:
-
-http://127.0.0.1:8000/docs
-
 ### Verificar os containers
 
 ```bash
@@ -324,6 +405,10 @@ sudo docker compose ps
 sudo docker compose logs -f app
 ```
 
+### Acessar a API
+
+http://127.0.0.1:8000/docs
+
 ### Parar os containers
 
 ```bash
@@ -331,3 +416,13 @@ sudo docker compose down
 ```
 
 Os dados do PostgreSQL são armazenados em volume persistente do Docker e permanecem disponíveis após parar os containers. Não utilize `docker compose down -v` se desejar preservar esses dados.
+
+## Considerações finais
+
+O Sistema de Gestão de Eventos Acadêmicos foi desenvolvido como projeto acadêmico da graduação em Análise e Desenvolvimento de Sistemas, com foco na construção de uma API REST organizada, segura e integrada a um banco de dados relacional.
+
+O desenvolvimento contempla autenticação, autorização por perfis, persistência de dados, regras de negócio, testes automatizados, documentação e publicação em ambiente de produção.
+
+---
+
+Projeto acadêmico desenvolvido como parte das atividades da graduação em Análise e Desenvolvimento de Sistemas.

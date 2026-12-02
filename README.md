@@ -2,13 +2,17 @@
 
 API REST desenvolvida com Python e FastAPI para gerenciamento de eventos acadêmicos, incluindo usuários, categorias, eventos, inscrições, certificados e organizadores. O sistema utiliza autenticação JWT, controle de acesso por perfis, regras de negócio e persistência em PostgreSQL.
 
-## Equipe
+## Equipe e responsabilidades
 
-- Rafael Moisés Ferreira Santiago
-- Elizeu da Silva Joaquin
-- Mayk Dias de Oliveira Magalhães
-- Anderson trindade
-- Jose rennan
+- **Rafael Moisés Ferreira Santiago** — Responsável principal pela construção e desenvolvimento do projeto, incluindo criação dos endpoints, implementação e análise das rotas, desenvolvimento das funcionalidades da API, implementação do hash seguro de senhas, autenticação e segurança com JWT, controle de permissões e demais funcionalidades do sistema.
+
+- **Elizeu da Silva Joaquin** — Auxiliou no desenvolvimento e na construção das funcionalidades do projeto, ficando também responsável pela realização de testes manuais e automatizados para verificar o funcionamento da API.
+
+- **Mayk Dias de Oliveira Magalhães** — Responsável pelo desenvolvimento do front-end do projeto.
+
+- **Anderson Trindade** — Colaborou com ideias, sugestões de ajustes e propostas de melhorias para o projeto.
+
+- **José Rennan** — Colaborou com ideias, sugestões de ajustes e propostas de melhorias para o projeto.
 
 ## Objetivo
 

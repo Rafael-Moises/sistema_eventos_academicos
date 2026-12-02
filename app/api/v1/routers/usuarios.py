@@ -10,10 +10,8 @@ from app.schemas.model import Usuario
 router = APIRouter(tags=["Usuários"])
 
 
-@router.get("/me")
-def usuario_atual(
-    usuario: UsuarioDB = Depends(get_current_user)
-):
+def serializar_usuario(usuario: UsuarioDB):
+    """Retorna somente os dados públicos do usuário."""
     return {
         "id": usuario.id,
         "nome": usuario.nome,
@@ -22,12 +20,20 @@ def usuario_atual(
     }
 
 
+@router.get("/me")
+def usuario_atual(
+    usuario: UsuarioDB = Depends(get_current_user)
+):
+    return serializar_usuario(usuario)
+
+
 @router.get("/usuarios")
 def listar_usuarios(
     db: Session = Depends(get_db),
     usuario=Depends(exigir_perfis("Administrador"))
 ):
-    return db.query(UsuarioDB).all()
+    usuarios = db.query(UsuarioDB).all()
+    return [serializar_usuario(u) for u in usuarios]
 
 
 @router.get("/usuarios/{usuario_id}")
@@ -55,7 +61,7 @@ def buscar_usuario(
             detail="Você só pode consultar seu próprio cadastro."
         )
 
-    return usuario_db
+    return serializar_usuario(usuario_db)
 
 
 @router.post("/usuarios", status_code=201)
@@ -97,7 +103,7 @@ def criar_usuario(
 
     return {
         "mensagem": "Usuário criado com sucesso!",
-        "usuario": novo_usuario
+        "usuario": serializar_usuario(novo_usuario)
     }
 
 
@@ -148,7 +154,7 @@ def atualizar_usuario(
 
     return {
         "mensagem": "Usuário atualizado com sucesso!",
-        "usuario": usuario_db
+        "usuario": serializar_usuario(usuario_db)
     }
 
 

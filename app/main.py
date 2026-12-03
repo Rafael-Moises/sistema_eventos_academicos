@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.routers.api import api_router
 
@@ -58,6 +59,17 @@ Os endpoints protegidos exigem autenticação por token Bearer JWT.
 """,
     version="3.0.0",
     openapi_tags=openapi_tags
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://sistemaeventosacademicos-frontend.vercel.app"
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

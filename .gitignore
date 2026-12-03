@@ -1,17 +1,31 @@
-
+# Python
 venv/
 .venv/
-
 __pycache__/
 *.py[cod]
+*.bak
 
+# Variaveis de ambiente
 .env
 .env.*
 !.env.example
 
+# IDE
 .idea/
+
+# Testes
 .pytest_cache/
 .coverage
 htmlcov/
 
+# Git
 .git/
+
+# Frontend
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Backups
+frontend_backup/
